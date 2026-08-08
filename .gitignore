@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+venv/
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+# Environment
+.env
+
+# Uploads (preserve directory, ignore contents)
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# Database / Vector store
+*.db
+*.sqlite
+chroma_db/
+chroma_data/
+
+# Node
+node_modules/
+dist/
+.next/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Internal Documentation
+_internal_docs/
+backend/_verification_scripts/
+list_models.py
+scratch.py
