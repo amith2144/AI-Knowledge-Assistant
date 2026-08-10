@@ -1,15 +1,18 @@
 import os
 import chromadb
-from chromadb.config import Settings
+from chromadb.config import Settings as ChromaSettings
+from backend.config.settings import get_settings
+
+settings = get_settings()
 
 # Get the base directory for Chroma data, defaulting to a local directory within the project
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-CHROMA_PERSIST_DIR = os.getenv("CHROMA_PERSIST_DIR", os.path.join(BASE_DIR, "chroma_data"))
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+CHROMA_PERSIST_DIR = os.path.join(BASE_DIR, settings.chroma_persist_dir)
 
 # Initialize the persistent ChromaDB client
 chroma_client = chromadb.PersistentClient(
     path=CHROMA_PERSIST_DIR,
-    settings=Settings(
+    settings=ChromaSettings(
         anonymized_telemetry=False,
     )
 )

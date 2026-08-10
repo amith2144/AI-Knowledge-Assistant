@@ -2,20 +2,14 @@ import os
 from google import genai
 from google.genai import types
 from typing import List
-from dotenv import load_dotenv
+from backend.config.settings import get_settings
 
-# Load environment variables
-# Try to load from project root first, fallback to current directory
-root_dotenv = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), '.env')
-if os.path.exists(root_dotenv):
-    load_dotenv(root_dotenv)
-else:
-    load_dotenv()
+settings = get_settings()
 
 # Configure the Gemini API with the API key
-api_key = os.getenv("GEMINI_API_KEY")
+api_key = settings.gemini_api_key
 if not api_key:
-    print("Warning: GEMINI_API_KEY not found in environment variables.")
+    print("Warning: GEMINI_API_KEY not found in settings.")
 
 # Initialize the client
 client = genai.Client(api_key=api_key) if api_key else None

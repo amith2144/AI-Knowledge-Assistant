@@ -9,3 +9,4 @@ PyMuPDF
 langchain-text-splitters
 google-genai
 python-dotenv
+pydantic-settings

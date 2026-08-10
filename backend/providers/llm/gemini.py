@@ -6,6 +6,9 @@ from typing import Optional
 from google import genai
 from google.genai import types
 from google.genai.errors import APIError
+from backend.config.settings import get_settings
+
+settings = get_settings()
 
 logger = logging.getLogger(__name__)
 
@@ -14,9 +17,9 @@ MAX_RETRIES = 3
 INITIAL_BACKOFF = 2  # seconds
 
 def get_client() -> genai.Client:
-    api_key = os.getenv("GEMINI_API_KEY")
+    api_key = settings.gemini_api_key
     if not api_key:
-        raise ValueError("GEMINI_API_KEY environment variable is not set")
+        raise ValueError("GEMINI_API_KEY is not set in settings")
     return genai.Client(api_key=api_key)
 
 def generate_response(
