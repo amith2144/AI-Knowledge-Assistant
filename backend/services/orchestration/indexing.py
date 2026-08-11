@@ -3,6 +3,7 @@ import time
 import uuid
 from typing import List, Dict, Any
 from sqlalchemy.orm import Session
+from backend.database.session import SessionLocal
 
 from backend.models.document import Document, DocumentStatus
 from backend.models.chunk import Chunk
@@ -19,14 +20,16 @@ EMBEDDING_BATCH_SIZE = 100
 MAX_RETRIES = 3
 INITIAL_RETRY_DELAY = 2
 
-def index_document(db: Session, document_id: str) -> None:
+def index_document(document_id: str) -> None:
     """
     Orchestrates the extraction, chunking, embedding, and storing of a document.
     Designed for robustness with batching and atomic commits.
     """
+    db = SessionLocal()
     doc = db.query(Document).filter(Document.id == document_id).first()
     if not doc:
         logger.error(f"Document {document_id} not found.")
+        db.close()
         return
 
     doc.status = DocumentStatus.PROCESSING.value
@@ -137,7 +140,10 @@ def index_document(db: Session, document_id: str) -> None:
         
     except Exception as e:
         logger.error(f"Pipeline failed for document {document_id}: {str(e)}")
-        doc.status = DocumentStatus.FAILED.value
-        doc.error_message = str(e)
-        db.commit()
+        if doc:
+            doc.status = DocumentStatus.FAILED.value
+            doc.error_message = str(e)
+            db.commit()
         raise e
+    finally:
+        db.close()

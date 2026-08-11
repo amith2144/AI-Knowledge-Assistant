@@ -27,6 +27,15 @@ class LocalStorageService:
                 detail="Invalid file type. Only PDF files are allowed."
             )
 
+        # Validate PDF signature
+        header = await file.read(5)
+        if not header.startswith(b"%PDF-"):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid file content. Not a valid PDF."
+            )
+        await file.seek(0)
+
         # Generate a safe, unique filename
         safe_filename = f"{uuid.uuid4()}{ext}"
         file_path = os.path.join(UPLOAD_DIR, safe_filename)

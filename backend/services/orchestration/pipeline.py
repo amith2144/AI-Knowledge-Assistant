@@ -62,23 +62,36 @@ def process_chat_message(db: Session, chat_id: str, query: str) -> Dict[str, Any
             commit=False
         )
         
+        from backend.models.chunk import Chunk
+        
         for citation_meta in citations_data:
-            if not citation_meta.get("chunk_id") or not citation_meta.get("document_id"):
+            chunk_id = citation_meta.get("chunk_id")
+            doc_id = citation_meta.get("document_id")
+            if not chunk_id or not doc_id:
+                continue
+                
+            # Verify chunk still exists in SQLite (it might have been deleted but left orphaned in ChromaDB)
+            chunk_exists = db.query(Chunk).filter(Chunk.id == chunk_id).first()
+            if not chunk_exists:
+                logger.warning(f"Skipping citation for deleted chunk: {chunk_id}")
                 continue
             
             citation = Citation(
                 message_id=assistant_message.id,
-                document_id=citation_meta["document_id"],
+                document_id=doc_id,
                 page_number=citation_meta.get("page_number", 0),
-                chunk_id=citation_meta["chunk_id"]
+                chunk_id=chunk_id
             )
             db.add(citation)
             
         db.commit()
         
+        saved_citations = db.query(Citation).filter(Citation.message_id == assistant_message.id).all()
+        
         return {
             "answer": answer_text,
-            "citations": citations_data
+            "citations": saved_citations,
+            "message_id": assistant_message.id
         }
         
     except Exception as e:

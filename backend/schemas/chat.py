@@ -21,6 +21,21 @@ class ChatMessageResponse(BaseModel):
     class Config:
         from_attributes = True
 
+class ChatSessionResponse(BaseModel):
+    id: str
+    title: str
+    created_at: datetime
+    updated_at: datetime
+    
+    class Config:
+        from_attributes = True
+
+class ChatListResponse(BaseModel):
+    items: List[ChatSessionResponse]
+    total_count: int
+    limit: int
+    offset: int
+
 class ChatRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=2000)
     chat_id: Optional[str] = None

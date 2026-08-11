@@ -18,6 +18,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+from backend.api import documents, chat
+
 @app.get("/health", tags=["System"])
 def health_check():
     return {"status": "ok", "message": "API is running"}
+
+app.include_router(documents.router)
+app.include_router(chat.router)
