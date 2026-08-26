@@ -4,6 +4,8 @@ from typing import Dict, Any, Optional
 
 from backend.models.message import MessageRole
 from backend.models.citation import Citation
+from backend.models.document import Document
+from backend.models.chunk import Chunk
 from backend.services.chat.manager import add_message, get_chat_messages
 from backend.services.orchestration.retrieval import retrieve_relevant_chunks
 from backend.services.orchestration.prompt_builder import build_rag_prompt
@@ -37,16 +39,31 @@ def process_chat_message(db: Session, chat_id: str, query: str) -> Dict[str, Any
         # 4. Build Prompt
         prompt = build_rag_prompt(query=query, retrieved_chunks=chunks, conversation_history=history)
         
-        # 5. Generate Response
-        if prompt.is_empty_context:
-            logger.info("No relevant context found. Bypassing LLM or sending empty context prompt.")
-            # We can still call LLM if we want it to answer "I don't know", 
-            # or just short-circuit. Let's call it so it outputs the system prompt's fallback.
-            
-        raw_response = generate_response(
-            system_prompt=prompt.system_prompt,
-            user_prompt=prompt.user_prompt
-        )
+        # 5. Generate Response with Graceful Error Handling
+        try:
+            raw_response = generate_response(
+                system_prompt=prompt.system_prompt,
+                user_prompt=prompt.user_prompt
+            )
+        except Exception as api_err:
+            err_msg = str(api_err)
+            logger.error(f"Gemini API generation failed: {err_msg}")
+            if "429" in err_msg or "RESOURCE_EXHAUSTED" in err_msg:
+                raw_response = (
+                    "⚠️ **Google Gemini API Free Tier Limit Exceeded**\n\n"
+                    "Your current Gemini API Key has reached Google's free-tier quota limit (e.g. 20 requests/day or 15 RPM).\n\n"
+                    "**How to fix:**\n"
+                    "- Wait a few minutes or hours for Google's quota to reset.\n"
+                    "- Or generate a new free API key at [Google AI Studio](https://aistudio.google.com/) and paste it in your `.env` file (`GEMINI_API_KEY=...`)."
+                )
+            elif "504" in err_msg or "DEADLINE_EXCEEDED" in err_msg or "timed out" in err_msg:
+                raw_response = (
+                    "⚠️ **Gemini API Request Timed Out**\n\n"
+                    "Google's servers experienced a temporary delay processing this prompt.\n\n"
+                    "**How to fix:** Please try asking your question again."
+                )
+            else:
+                raw_response = f"⚠️ Unable to generate response from Gemini: {err_msg}"
         
         # 6. Parse response for citations
         parsed = parse_llm_response(raw_response, prompt)
@@ -64,17 +81,20 @@ def process_chat_message(db: Session, chat_id: str, query: str) -> Dict[str, Any
         
         from backend.models.chunk import Chunk
         
-        for citation_meta in citations_data:
+        response_citations = []
+        for index, citation_meta in enumerate(citations_data, start=1):
             chunk_id = citation_meta.get("chunk_id")
             doc_id = citation_meta.get("document_id")
+            
             if not chunk_id or not doc_id:
                 continue
                 
-            # Verify chunk still exists in SQLite (it might have been deleted but left orphaned in ChromaDB)
             chunk_exists = db.query(Chunk).filter(Chunk.id == chunk_id).first()
             if not chunk_exists:
                 logger.warning(f"Skipping citation for deleted chunk: {chunk_id}")
                 continue
+            
+            doc_exists = db.query(Document).filter(Document.id == doc_id).first()
             
             citation = Citation(
                 message_id=assistant_message.id,
@@ -83,14 +103,23 @@ def process_chat_message(db: Session, chat_id: str, query: str) -> Dict[str, Any
                 chunk_id=chunk_id
             )
             db.add(citation)
+            db.flush()  # to get citation.id
+            
+            response_citations.append({
+                "id": citation.id,
+                "document_id": doc_id,
+                "page_number": citation.page_number,
+                "chunk_id": chunk_id,
+                "citation_number": index,
+                "document_filename": doc_exists.original_filename if doc_exists else "Unknown",
+                "chunk_text": chunk_exists.content
+            })
             
         db.commit()
         
-        saved_citations = db.query(Citation).filter(Citation.message_id == assistant_message.id).all()
-        
         return {
             "answer": answer_text,
-            "citations": saved_citations,
+            "citations": response_citations,
             "message_id": assistant_message.id
         }
         

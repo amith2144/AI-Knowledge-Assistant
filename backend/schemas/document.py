@@ -11,12 +11,24 @@ class DocumentBase(BaseModel):
 class DocumentResponse(DocumentBase):
     id: str
     upload_date: datetime
+    is_pinned: bool = False
     
     class Config:
         from_attributes = True
 
+class PinDocumentRequest(BaseModel):
+    is_pinned: bool
+
+
 class DocumentListResponse(BaseModel):
-    items: List[DocumentResponse]
-    total_count: int
+    documents: List[DocumentResponse]
+    total: int
     limit: int
     offset: int
+
+class DashboardStatsResponse(BaseModel):
+    total_documents: int
+    total_size_bytes: int
+    recently_updated: List[str]
+    queries_this_week: int
+    pinned_documents: int

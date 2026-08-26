@@ -8,18 +8,29 @@ class CitationResponse(BaseModel):
     document_id: str
     page_number: int
     chunk_id: str
+    citation_number: int
+    document_filename: str
+    chunk_text: str
     
     class Config:
         from_attributes = True
 
 class ChatMessageResponse(BaseModel):
     id: str
-    role: MessageRole
+    role: str
     content: str
-    timestamp: datetime
+    created_at: datetime
+    citations: Optional[List[CitationResponse]] = []
     
     class Config:
         from_attributes = True
+
+class ChatDetailResponse(BaseModel):
+    id: str
+    title: str
+    created_at: datetime
+    updated_at: datetime
+    messages: List[ChatMessageResponse]
 
 class ChatSessionResponse(BaseModel):
     id: str
@@ -31,8 +42,8 @@ class ChatSessionResponse(BaseModel):
         from_attributes = True
 
 class ChatListResponse(BaseModel):
-    items: List[ChatSessionResponse]
-    total_count: int
+    sessions: List[ChatSessionResponse]
+    total: int
     limit: int
     offset: int
 

@@ -1,3 +1,37 @@
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Internal Documentation, Strategy Notes & Architecture Specs
+_internal_docs/
+_internal_docs/*
+docs/internal/
+*.strategy.md
+
+# Database & SQLite Storage Files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Uploaded Copyrighted PDFs & Vector Storage
+storage/
+storage/*
+!storage/.gitkeep
+backend/uploads/*
+!backend/uploads/.gitkeep
+chroma_db/
+chroma_data/
+
+# Verification & Temporary Scratch Scripts
+_verification_scripts/
+test_*.py
+run_debug.py
+list_models.py
+scratch.py
+
 # Python
 __pycache__/
 *.py[cod]
@@ -8,34 +42,14 @@ venv/
 .coverage
 htmlcov/
 *.log
-# Environment
-.env
 
-# Uploads (preserve directory, ignore contents)
-backend/uploads/*
-!backend/uploads/.gitkeep
-
-# Database / Vector store
-*.db
-*.sqlite
-chroma_db/
-chroma_data/
-
-# Node
+# Node & Build Outputs
 node_modules/
 dist/
 .next/
 
-# IDE
+# IDE & System Files
 .vscode/
 .idea/
-
-# OS
 .DS_Store
 Thumbs.db
-
-# Internal Documentation
-_internal_docs/
-backend/_verification_scripts/
-list_models.py
-scratch.py

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, DateTime, Enum
+from sqlalchemy import Column, String, DateTime, Enum, Boolean
 from sqlalchemy.sql import func
 import enum
 import uuid
@@ -6,10 +6,10 @@ import uuid
 from backend.database.session import Base
 
 class DocumentStatus(str, enum.Enum):
-    PENDING = "PENDING"
-    PROCESSING = "PROCESSING"
-    COMPLETED = "COMPLETED"
-    FAILED = "FAILED"
+    PENDING = "pending"
+    PROCESSING = "processing"
+    READY = "ready"
+    FAILED = "failed"
 
 class Document(Base):
     __tablename__ = "documents"
@@ -21,3 +21,4 @@ class Document(Base):
     upload_date = Column(DateTime(timezone=True), server_default=func.now())
     status = Column(String, default=DocumentStatus.PENDING.value, nullable=False)
     error_message = Column(String, nullable=True)
+    is_pinned = Column(Boolean, default=False, nullable=False)

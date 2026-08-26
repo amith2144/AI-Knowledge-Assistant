@@ -20,7 +20,10 @@ def get_client() -> genai.Client:
     api_key = settings.gemini_api_key
     if not api_key:
         raise ValueError("GEMINI_API_KEY is not set in settings")
-    return genai.Client(api_key=api_key)
+    return genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(timeout=60000)
+    )
 
 def generate_response(
     system_prompt: str, 
@@ -32,7 +35,7 @@ def generate_response(
     """
     Generates a response from the Gemini model using the provided prompts and settings.
     """
-    model_name = model or os.getenv("GEMINI_MODEL_NAME", "gemini-flash-latest")
+    model_name = model or os.getenv("GEMINI_MODEL_NAME", "gemini-3.5-flash")
     client = get_client()
     
     config = types.GenerateContentConfig(

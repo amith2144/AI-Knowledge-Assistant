@@ -77,4 +77,4 @@ def retrieve_relevant_chunks(
         
     except Exception as e:
         logger.error(f"Retrieval pipeline failed: {str(e)}")
-        raise e
+        return []

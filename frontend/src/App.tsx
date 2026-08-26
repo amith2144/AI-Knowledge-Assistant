@@ -1,39 +1,55 @@
-import { useQuery } from "@tanstack/react-query"
-import { apiClient } from "@/lib/api-client"
-import { Button } from "@/components/ui/button"
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ThemeProvider } from '@/components/ThemeProvider';
+import Navigation from '@/components/Navigation';
+import HomePage from '@/pages/HomePage';
+import ChatPage from '@/pages/ChatPage';
+import DocumentsPage from '@/pages/DocumentsPage';
+import SearchPage from '@/pages/SearchPage';
+import PinnedDocsPage from '@/pages/PinnedDocsPage';
+import SettingsPage from '@/pages/SettingsPage';
 
-function App() {
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ['healthCheck'],
-    queryFn: async () => {
-      return await apiClient.get('/health')
-    }
-  })
+const queryClient = new QueryClient();
 
+export default function App() {
   return (
-    <div className="p-8 flex flex-col items-start gap-4">
-      <h1 className="text-2xl font-bold tracking-tight">AI Knowledge Assistant</h1>
-      <p className="text-muted-foreground">Tailwind CSS v4 & shadcn/ui machinery installed.</p>
-      
-      <div className="mt-8 p-4 border rounded-md bg-card text-card-foreground shadow-sm min-w-[300px]">
-        <h2 className="text-lg font-semibold mb-2">Backend Connection Test</h2>
-        {isLoading && <p className="text-sm text-muted-foreground">Checking backend connection...</p>}
-        {isError && <p className="text-sm text-destructive">Failed to connect to backend.</p>}
-        {data && (
-          <div className="space-y-1">
-            <p className="text-sm text-green-600 font-medium">Connection Successful!</p>
-            <pre className="text-xs bg-muted p-2 rounded mt-2 overflow-x-auto">
-              {JSON.stringify(data, null, 2)}
-            </pre>
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider defaultTheme="system" storageKey="ai-knowledge-theme">
+        <BrowserRouter>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              height: '100dvh',
+              overflow: 'hidden',
+            }}
+          >
+            {/* Fixed global navigation */}
+            <Navigation />
+
+            {/* Page content — below the nav */}
+            <main
+              style={{
+                flex: 1,
+                overflow: 'hidden',
+                paddingTop: 'var(--nav-height)',
+                display: 'flex',
+                flexDirection: 'column',
+              }}
+            >
+              <Routes>
+                <Route path="/"             element={<HomePage />} />
+                <Route path="/chat"         element={<ChatPage />} />
+                <Route path="/chat/:chatId" element={<ChatPage />} />
+                <Route path="/documents"    element={<DocumentsPage />} />
+                <Route path="/search"       element={<SearchPage />} />
+                <Route path="/pinned"       element={<PinnedDocsPage />} />
+                <Route path="/settings"     element={<SettingsPage />} />
+              </Routes>
+            </main>
           </div>
-        )}
-      </div>
-
-      <Button variant="default" onClick={() => window.location.reload()} className="mt-4">
-        Refresh
-      </Button>
-    </div>
-  )
+        </BrowserRouter>
+      </ThemeProvider>
+    </QueryClientProvider>
+  );
 }
-
-export default App

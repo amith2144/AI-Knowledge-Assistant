@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 import logging
 
 from backend.database.session import get_db
-from backend.schemas.chat import ChatRequest, ChatResponse, ChatListResponse
+from backend.schemas.chat import ChatRequest, ChatResponse, ChatListResponse, ChatDetailResponse
 from backend.services.chat.manager import create_chat, get_chats
 from backend.models.chat import Chat
 from backend.services.orchestration.pipeline import process_chat_message
@@ -54,8 +54,87 @@ def get_chat_history(
     chats = get_chats(db=db, limit=limit, offset=offset)
     
     return {
-        "items": chats,
-        "total_count": total_count,
+        "sessions": chats,
+        "total": total_count,
         "limit": limit,
         "offset": offset
     }
+
+@router.get("/{chat_id}", response_model=ChatDetailResponse)
+def get_single_chat(chat_id: str, db: Session = Depends(get_db)):
+    chat = db.query(Chat).filter(Chat.id == chat_id).first()
+    if not chat:
+        raise HTTPException(status_code=404, detail="Chat not found")
+        
+    from backend.models.message import Message
+    messages = db.query(Message).filter(Message.chat_id == chat_id).order_by(Message.timestamp.asc()).all()
+    
+    # We need to construct citations for each message
+    from backend.models.citation import Citation
+    from backend.models.document import Document
+    from backend.models.chunk import Chunk
+    
+    formatted_messages = []
+    for msg in messages:
+        citations = db.query(Citation).filter(Citation.message_id == msg.id).all()
+        formatted_citations = []
+        for index, c in enumerate(citations, start=1):
+            doc = db.query(Document).filter(Document.id == c.document_id).first()
+            chunk = db.query(Chunk).filter(Chunk.id == c.chunk_id).first()
+            formatted_citations.append({
+                "id": c.id,
+                "document_id": c.document_id,
+                "page_number": c.page_number,
+                "chunk_id": c.chunk_id,
+                "citation_number": index,
+                "document_filename": doc.original_filename if doc else "Unknown",
+                "chunk_text": chunk.content if chunk else ""
+            })
+            
+        formatted_messages.append({
+            "id": msg.id,
+            "role": msg.role.lower(),
+            "content": msg.content,
+            "created_at": msg.timestamp,
+            "citations": formatted_citations
+        })
+        
+    return {
+        "id": chat.id,
+        "title": chat.title,
+        "created_at": chat.created_at,
+        "updated_at": chat.updated_at,
+        "messages": formatted_messages
+    }
+
+from pydantic import BaseModel
+
+class ChatTitleUpdate(BaseModel):
+    title: str
+
+@router.patch("/{chat_id}/title")
+def rename_chat_session(chat_id: str, payload: ChatTitleUpdate, db: Session = Depends(get_db)):
+    """
+    Renames a chat session.
+    """
+    chat = db.query(Chat).filter(Chat.id == chat_id).first()
+    if not chat:
+        raise HTTPException(status_code=404, detail="Chat session not found")
+        
+    chat.title = payload.title.strip() or "Untitled Chat"
+    db.commit()
+    db.refresh(chat)
+    return {"id": chat.id, "title": chat.title}
+
+@router.delete("/{chat_id}", status_code=204)
+def delete_chat_session(chat_id: str, db: Session = Depends(get_db)):
+    """
+    Deletes a chat session and all associated messages and citations via CASCADE.
+    """
+    chat = db.query(Chat).filter(Chat.id == chat_id).first()
+    if not chat:
+        raise HTTPException(status_code=404, detail="Chat session not found")
+        
+    db.delete(chat)
+    db.commit()
+    return None

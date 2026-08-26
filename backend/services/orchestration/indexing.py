@@ -16,14 +16,15 @@ from backend.providers.vectorstore.chroma import add_embeddings
 
 logger = logging.getLogger(__name__)
 
-EMBEDDING_BATCH_SIZE = 100
-MAX_RETRIES = 3
+EMBEDDING_BATCH_SIZE = 100 # Chunks per batch API call
+MAX_RETRIES = 5           # Up to 5 retries per batch
 INITIAL_RETRY_DELAY = 2
 
 def index_document(document_id: str) -> None:
     """
-    Orchestrates the extraction, chunking, embedding, and storing of a document.
-    Designed for robustness with batching and atomic commits.
+    Orchestrates extraction, chunking, embedding, and storing of a document.
+    Features Resume-From-Checkpoint so partially indexed documents resume
+    from their last completed page/chunk without duplicating work.
     """
     db = SessionLocal()
     doc = db.query(Document).filter(Document.id == document_id).first()
@@ -47,16 +48,23 @@ def index_document(document_id: str) -> None:
         logger.info("Chunking document...")
         chunks_data = chunk_document(pages_data)
         total_chunks = len(chunks_data)
-        logger.info(f"Generated {total_chunks} chunks.")
         
-        if total_chunks == 0:
-            doc.status = DocumentStatus.COMPLETED.value
+        # Check existing indexed chunks by (page_number, chunk_index) for checkpoint resume
+        existing_chunks = db.query(Chunk.page_number, Chunk.chunk_index).filter(Chunk.document_id == document_id).all()
+        existing_pairs = set((c.page_number, c.chunk_index) for c in existing_chunks if c.page_number is not None)
+        
+        pending_chunks = [c for c in chunks_data if (c["page_number"], c["chunk_index"]) not in existing_pairs]
+        logger.info(f"Total chunks: {total_chunks}. Already indexed: {len(existing_pairs)}. Remaining to index: {len(pending_chunks)}.")
+        
+        if len(pending_chunks) == 0 or total_chunks == 0:
+            doc.status = DocumentStatus.READY.value
+            doc.error_message = None
             db.commit()
-            logger.info("No text chunks generated. Document marked as completed.")
+            logger.info("All text chunks completed. Document marked as READY.")
             return
             
-        # 3. Batching
-        batches = [chunks_data[i:i + EMBEDDING_BATCH_SIZE] for i in range(0, total_chunks, EMBEDDING_BATCH_SIZE)]
+        # 3. Batching remaining un-embedded chunks
+        batches = [pending_chunks[i:i + EMBEDDING_BATCH_SIZE] for i in range(0, len(pending_chunks), EMBEDDING_BATCH_SIZE)]
         total_batches = len(batches)
         
         for batch_index, batch in enumerate(batches):
@@ -111,7 +119,7 @@ def index_document(document_id: str) -> None:
                     chroma_ids.append(chunk_id)
                     chroma_metadatas.append({
                         "document_id": document_id,
-                        "filename": doc.filename,
+                        "filename": doc.original_filename,
                         "page_number": db_chunk.page_number,
                         "chunk_index": db_chunk.chunk_index
                     })
@@ -125,25 +133,34 @@ def index_document(document_id: str) -> None:
                     metadatas=chroma_metadatas
                 )
                 
-                # If ChromaDB succeeds, commit SQLite transaction
+                # Commit batch transaction to SQLite
                 db.commit()
                 logger.info(f"Successfully committed batch {current_batch_num}/{total_batches}")
                 
+                # Throttle slightly between batches
+                if current_batch_num < total_batches:
+                    time.sleep(1.2)
+                
             except Exception as db_err:
                 db.rollback()
-                raise Exception(f"Failed to store batch {current_batch_num} in databases. Rolled back. Error: {str(db_err)}")
+                raise Exception(f"Failed to store batch {current_batch_num} in databases. Error: {str(db_err)}")
                 
-        # Complete
-        doc.status = DocumentStatus.COMPLETED.value
+        # Final Completion Check
+        total_indexed_now = db.query(Chunk).filter(Chunk.document_id == document_id).count()
+        doc.status = DocumentStatus.READY.value
+        doc.error_message = None
         db.commit()
-        logger.info(f"Successfully finished indexing document {document_id}")
+        logger.info(f"Finished indexing document {document_id}. Total chunks indexed: {total_indexed_now}/{total_chunks}")
         
     except Exception as e:
-        logger.error(f"Pipeline failed for document {document_id}: {str(e)}")
+        logger.error(f"Pipeline error for document {document_id}: {str(e)}")
         if doc:
             doc.status = DocumentStatus.FAILED.value
-            doc.error_message = str(e)
+            err_str = str(e)
+            if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str or "quota" in err_str.lower():
+                doc.error_message = "Daily Gemini Embedding Quota (1,000 requests/day) reached on your API key. Click Resume when quota resets."
+            else:
+                doc.error_message = err_str
             db.commit()
-        raise e
     finally:
         db.close()
