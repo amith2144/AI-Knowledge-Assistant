@@ -1,4 +1,3 @@
-import { ReactNode } from 'react';
 
 export default function IntelligenceField({ documentCount = 1284 }: { documentCount?: number }) {
   return (

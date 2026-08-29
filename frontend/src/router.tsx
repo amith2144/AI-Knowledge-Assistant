@@ -52,7 +52,7 @@ function matchRoute(pattern: string, path: string): Record<string, string> | nul
 
 export function HashRouter({ children }: { children: ReactNode }) {
   const [path, setPath] = useState(getHash);
-  const [params, setParams] = useState<Record<string, string>>({});
+  const [params] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const onHashChange = () => setPath(getHash());

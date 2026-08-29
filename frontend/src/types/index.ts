@@ -3,6 +3,7 @@
 export interface Document {
   id: string;
   filename: string;
+  original_filename: string;
   file_path: string;
   page_count?: number;
   upload_date: string;
@@ -37,10 +38,11 @@ export interface ChatSession {
 }
 
 export interface Citation {
-  id: number;
+  id: string | number;
   citation_number: number;
   document_id: string;
   document_filename: string;
+  chunk_id: string;
   chunk_text: string;
   page_number?: number;
 }
@@ -79,6 +81,7 @@ export interface UploadFileState {
 export interface SearchResult {
   document_id: string;
   document_filename: string;
+  chunk_id: string;
   chunk_text: string;
   page_number?: number;
   score: number;

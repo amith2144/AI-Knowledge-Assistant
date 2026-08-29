@@ -1,0 +1,26 @@
+[project]
+name = "backend"
+version = "0.1.0"
+description = "API for AI Knowledge Assistant"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "sqlalchemy",
+    "pydantic",
+    "alembic",
+    "python-multipart",
+    "chromadb",
+    "PyMuPDF",
+    "langchain-text-splitters",
+    "google-genai",
+    "python-dotenv",
+    "pydantic-settings",
+    "psycopg[binary]>=3.2.0",
+    "minio>=7.2.0",
+    "python-docx>=1.1.2",
+]
+
+[tool.uv]
+package = false
+

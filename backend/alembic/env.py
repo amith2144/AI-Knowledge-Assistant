@@ -5,11 +5,16 @@ from alembic import context
 import os
 import sys
 
-# Add backend directory to path so we can import our modules
-sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+# Add project root and backend directory to path so we can import our modules
+project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, project_root)
+sys.path.insert(0, os.path.join(project_root, "backend"))
 
 from backend.models import Base
-from backend.database.session import SQLALCHEMY_DATABASE_URL
+from backend.config.settings import get_settings
+
+settings = get_settings()
+SQLALCHEMY_DATABASE_URL = settings.database_url
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

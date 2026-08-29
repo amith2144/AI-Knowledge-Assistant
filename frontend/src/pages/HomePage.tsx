@@ -1,4 +1,4 @@
-import { useState, useRef, UIEvent, useEffect } from 'react';
+import { useState, useRef, UIEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { MessageSquare, Upload, ArrowUpRight } from 'lucide-react';

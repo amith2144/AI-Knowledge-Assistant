@@ -1,7 +1,6 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Home,
-  MessageSquare,
   FileText,
   Search,
   Bookmark,

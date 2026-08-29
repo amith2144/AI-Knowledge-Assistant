@@ -47,6 +47,7 @@ htmlcov/
 node_modules/
 dist/
 .next/
+*.tsbuildinfo
 
 # IDE & System Files
 .vscode/

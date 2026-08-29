@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { X, Download, Pin, FileText, Search, Loader2, ExternalLink, RefreshCw } from 'lucide-react';
+import { X, Pin, FileText, Search, Loader2, ExternalLink, RefreshCw } from 'lucide-react';
 import { documentsApi } from '@/services/api';
 import HighlightText from '@/components/HighlightText';
 

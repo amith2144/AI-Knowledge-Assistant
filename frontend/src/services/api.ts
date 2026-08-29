@@ -4,6 +4,7 @@ import type {
   ChatResponse,
   ChatHistoryResponse,
   SearchResult,
+  Message,
 } from '@/types';
 
 // ─── Documents ────────────────────────────────────────────────────────────────

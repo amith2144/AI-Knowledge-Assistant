@@ -11,7 +11,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = 'f3d9b0e5d4c2'
-down_revision = 'e2c8a9f4c3b1'
+down_revision = '3d4e5f6a7b8c'
 branch_labels = None
 depends_on = None
 

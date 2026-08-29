@@ -9,8 +9,10 @@ from backend.models.document import Document, DocumentStatus
 from backend.models.chunk import Chunk
 from backend.models.embedding import Embedding
 
-from backend.services.documents.extractor import extract_text_from_pdf
+import os
+from backend.services.documents.extractors import extract_document_content
 from backend.services.documents.chunker import chunk_document
+from backend.services.storage.minio import MinioStorageService
 from backend.providers.embeddings.gemini import generate_embeddings
 from backend.providers.vectorstore.chroma import add_embeddings
 
@@ -40,11 +42,24 @@ def index_document(document_id: str) -> None:
     logger.info(f"Starting indexing for document {document_id}: {doc.filename}")
     
     try:
-        # 1. Extraction
-        logger.info("Extracting text...")
-        pages_data = extract_text_from_pdf(doc.file_path)
+        # 1. Fetch file content from MinIO or disk
+        logger.info("Fetching document content...")
+        if os.path.exists(doc.file_path):
+            with open(doc.file_path, "rb") as f:
+                content_bytes = f.read()
+        else:
+            content_bytes = MinioStorageService.get_file_bytes(doc.file_path)
+
+        # 2. Format-Agnostic Extraction
+        logger.info(f"Extracting text from {doc.original_filename}...")
+        extracted_doc = extract_document_content(
+            content=content_bytes,
+            filename=doc.original_filename,
+            file_type=doc.file_type or "pdf"
+        )
+        pages_data = [{"page_number": p.page_number, "text": p.text} for p in extracted_doc.pages]
         
-        # 2. Chunking
+        # 3. Chunking
         logger.info("Chunking document...")
         chunks_data = chunk_document(pages_data)
         total_chunks = len(chunks_data)
