@@ -6,7 +6,14 @@ import logging
 from backend.database.session import get_db
 from backend.models.document import Document, DocumentStatus
 from backend.models.message import Message, MessageRole
-from backend.schemas.document import DocumentResponse, DocumentListResponse, DashboardStatsResponse, PinDocumentRequest
+from backend.schemas.document import (
+    DocumentResponse, 
+    DocumentListResponse, 
+    DashboardStatsResponse, 
+    PinDocumentRequest,
+    DocumentUpdateCollection,
+    DocumentUpdateTags
+)
 from datetime import datetime, timedelta
 import os
 from backend.services.storage.local import LocalStorageService
@@ -245,4 +252,46 @@ def retry_document_indexing(
     background_tasks.add_task(index_document, doc.id)
     return doc
 
+@router.patch("/{document_id}/collection", response_model=DocumentResponse)
+def update_document_collection(
+    document_id: str = Path(...),
+    payload: DocumentUpdateCollection = Body(...),
+    db: Session = Depends(get_db)
+):
+    """
+    Assigns or unassigns a document to a collection.
+    """
+    doc = db.query(Document).filter(Document.id == document_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+        
+    if payload.collection_id is not None:
+        from backend.models.collection import Collection
+        coll = db.query(Collection).filter(Collection.id == payload.collection_id).first()
+        if not coll:
+            raise HTTPException(status_code=404, detail="Collection not found")
+            
+    doc.collection_id = payload.collection_id
+    db.commit()
+    db.refresh(doc)
+    return doc
 
+@router.patch("/{document_id}/tags", response_model=DocumentResponse)
+def update_document_tags(
+    document_id: str = Path(...),
+    payload: DocumentUpdateTags = Body(...),
+    db: Session = Depends(get_db)
+):
+    """
+    Overwrites the tags array for a document.
+    """
+    doc = db.query(Document).filter(Document.id == document_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+        
+    # Standardize tags: strip whitespace and remove empty strings
+    clean_tags = [t.strip() for t in payload.tags if t.strip()]
+    doc.tags = clean_tags
+    db.commit()
+    db.refresh(doc)
+    return doc

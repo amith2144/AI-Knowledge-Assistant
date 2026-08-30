@@ -66,7 +66,8 @@ def delete_embeddings_by_document_id(
 def search_embeddings(
     collection_name: str,
     query_embedding: list[float],
-    limit: int = 5
+    limit: int = 5,
+    where: dict = None
 ) -> list[dict]:
     """
     Searches the vector database for chunks similar to the provided query embedding.
@@ -82,6 +83,7 @@ def search_embeddings(
     results = collection.query(
         query_embeddings=[query_embedding],
         n_results=limit,
+        where=where,
         include=["documents", "metadatas", "distances"]
     )
     

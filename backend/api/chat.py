@@ -29,7 +29,7 @@ def handle_chat_message(
         chat_id = chat.id
         
     try:
-        pipeline_result = process_chat_message(db=db, chat_id=chat_id, query=request.query)
+        pipeline_result = process_chat_message(db=db, chat_id=chat_id, query=request.query, collection_id=request.collection_id)
     except Exception as e:
         logger.error(f"Chat pipeline failed: {e}")
         raise HTTPException(status_code=500, detail="Failed to generate chat response")

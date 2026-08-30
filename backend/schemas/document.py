@@ -1,6 +1,6 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from datetime import datetime
-from typing import List
+from typing import List, Optional
 from backend.models.document import DocumentStatus
 
 class DocumentBase(BaseModel):
@@ -12,12 +12,20 @@ class DocumentResponse(DocumentBase):
     id: str
     upload_date: datetime
     is_pinned: bool = False
+    collection_id: Optional[str] = None
+    tags: Optional[List[str]] = None
     
     class Config:
         from_attributes = True
 
 class PinDocumentRequest(BaseModel):
     is_pinned: bool
+
+class DocumentUpdateCollection(BaseModel):
+    collection_id: Optional[str] = Field(None, description="The ID of the collection to assign to, or null to unassign")
+
+class DocumentUpdateTags(BaseModel):
+    tags: List[str] = Field(default_factory=list, description="A list of tags for the document")
 
 
 class DocumentListResponse(BaseModel):

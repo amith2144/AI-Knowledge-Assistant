@@ -50,6 +50,7 @@ class ChatListResponse(BaseModel):
 class ChatRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=2000)
     chat_id: Optional[str] = None
+    collection_id: Optional[str] = None
 
 class ChatResponse(BaseModel):
     answer: str

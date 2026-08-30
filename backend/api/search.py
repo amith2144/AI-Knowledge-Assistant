@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Query, HTTPException
 from sqlalchemy.orm import Session
 import logging
 import re
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 
 from backend.database.session import get_db
 from backend.services.orchestration.retrieval import retrieve_relevant_chunks
@@ -48,6 +48,7 @@ def calculate_hybrid_score(query: str, chunk_text: str, vector_score: float) -> 
 def search_knowledge_base(
     q: str = Query(..., min_length=1),
     limit: int = Query(20, ge=1, le=50),
+    collection_id: Optional[str] = Query(None),
     db: Session = Depends(get_db)
 ):
     """
@@ -61,7 +62,7 @@ def search_knowledge_base(
     # 1. Semantic Retrieval via ChromaDB vector search
     retrieved = []
     try:
-        retrieved = retrieve_relevant_chunks(query=query_str, limit=limit, distance_threshold=1.8)
+        retrieved = retrieve_relevant_chunks(query=query_str, limit=limit, distance_threshold=1.8, collection_id=collection_id, db=db)
     except Exception as e:
         logger.warning(f"Vector search failed, falling back to keyword search: {e}")
 
@@ -93,12 +94,12 @@ def search_knowledge_base(
 
     # 2. Text Keyword Search Fallback in SQLite if vector search returned fewer results
     if len(results) < limit:
-        keyword_chunks = (
-            db.query(Chunk)
-            .filter(Chunk.content.ilike(f"%{query_str}%"))
-            .limit(limit - len(results))
-            .all()
-        )
+        query = db.query(Chunk).filter(Chunk.content.ilike(f"%{query_str}%"))
+        
+        if collection_id:
+            query = query.join(Document, Chunk.document_id == Document.id).filter(Document.collection_id == collection_id)
+            
+        keyword_chunks = query.limit(limit - len(results)).all()
         for c in keyword_chunks:
             if c.id in seen_chunk_ids:
                 continue

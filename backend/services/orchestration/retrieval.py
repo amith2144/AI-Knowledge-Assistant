@@ -1,5 +1,7 @@
 import logging
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
+from sqlalchemy.orm import Session
+from backend.models.document import Document
 
 from backend.providers.embeddings.gemini import generate_embeddings
 from backend.providers.vectorstore.chroma import search_embeddings
@@ -9,7 +11,9 @@ logger = logging.getLogger(__name__)
 def retrieve_relevant_chunks(
     query: str, 
     limit: int = 5, 
-    distance_threshold: float = 1.2
+    distance_threshold: float = 1.2,
+    collection_id: Optional[str] = None,
+    db: Optional[Session] = None
 ) -> List[Dict[str, Any]]:
     """
     Retrieves document chunks that are semantically similar to the provided query.
@@ -19,10 +23,12 @@ def retrieve_relevant_chunks(
         limit: The maximum number of results to retrieve from the vector database.
         distance_threshold: The maximum acceptable distance score. Chunks with a distance
                             greater than this will be discarded as irrelevant.
+        collection_id: Optional ID of the collection to restrict the search to.
+        db: Optional database session required if collection_id is provided.
                             
     Returns:
         A list of dictionaries containing structured chunk data. Returns an empty
-        list if no chunks meet the distance threshold.
+        list if no chunks meet the distance threshold or if the collection is empty.
     """
     logger.info(f"Starting retrieval for query: '{query}'")
     
@@ -37,12 +43,22 @@ def retrieve_relevant_chunks(
             
         query_vector = query_embeddings[0]
         
+        where_clause = None
+        if collection_id and db:
+            docs = db.query(Document.id).filter(Document.collection_id == collection_id).all()
+            valid_doc_ids = [doc.id for doc in docs]
+            if not valid_doc_ids:
+                logger.info(f"No documents found in collection {collection_id}. Short-circuiting retrieval.")
+                return []
+            where_clause = {"document_id": {"$in": valid_doc_ids}}
+        
         # 2. Similarity search in ChromaDB
-        logger.info(f"Searching ChromaDB for top {limit} results...")
+        logger.info(f"Searching ChromaDB for top {limit} results with where={where_clause}...")
         raw_results = search_embeddings(
             collection_name="knowledge_base",
             query_embedding=query_vector,
-            limit=limit
+            limit=limit,
+            where=where_clause
         )
         
         if not raw_results:
