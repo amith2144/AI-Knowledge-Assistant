@@ -8,6 +8,7 @@ import DocumentsPage from '@/pages/DocumentsPage';
 import SearchPage from '@/pages/SearchPage';
 import PinnedDocsPage from '@/pages/PinnedDocsPage';
 import SettingsPage from '@/pages/SettingsPage';
+import CollectionsPage from '@/pages/CollectionsPage';
 
 const queryClient = new QueryClient();
 
@@ -44,6 +45,7 @@ export default function App() {
                 <Route path="/documents"    element={<DocumentsPage />} />
                 <Route path="/search"       element={<SearchPage />} />
                 <Route path="/pinned"       element={<PinnedDocsPage />} />
+                <Route path="/collections"  element={<CollectionsPage />} />
                 <Route path="/settings"     element={<SettingsPage />} />
               </Routes>
             </main>

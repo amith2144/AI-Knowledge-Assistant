@@ -67,6 +67,19 @@ export default function HomePage() {
     }, 1500);
   };
 
+  const formatStorage = (bytes: number) => {
+    if (bytes === 0) return { value: '0.0', unit: 'GB' };
+    const k = 1024;
+    const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return {
+      value: (bytes / Math.pow(k, i)).toFixed(1),
+      unit: sizes[i]
+    };
+  };
+
+  const storage = stats ? formatStorage(stats.total_size_bytes) : { value: '0.0', unit: 'GB' };
+
   return (
     <>
       {/* The Chat UI waiting underneath */}
@@ -288,10 +301,10 @@ export default function HomePage() {
                   
                   <div>
                     <h2 style={{ fontSize: 64, fontWeight: 300, letterSpacing: '-0.04em', color: 'var(--foreground)', margin: '0 0 -8px', lineHeight: 1 }}>
-                      {stats ? (stats.total_size_bytes / (1024 * 1024 * 1024)).toFixed(1) : "0.0"}
+                      {storage.value}
                     </h2>
                     <p style={{ fontSize: 20, color: 'var(--foreground-muted)', fontWeight: 400, margin: 0, letterSpacing: '-0.01em' }}>
-                      GB of institutional knowledge
+                      {storage.unit} of institutional knowledge
                     </p>
                   </div>
                 </div>

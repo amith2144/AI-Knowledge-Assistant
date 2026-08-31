@@ -5,6 +5,9 @@ import type {
   ChatHistoryResponse,
   SearchResult,
   Message,
+  CollectionResponse,
+  CollectionCreate,
+  CollectionUpdate,
 } from '@/types';
 
 // ─── Documents ────────────────────────────────────────────────────────────────
@@ -51,6 +54,14 @@ export const documentsApi = {
     return await apiClient.patch(`/documents/${id}/pin`, { is_pinned });
   },
 
+  updateCollection: async (id: string, collection_id: string | null): Promise<unknown> => {
+    return await apiClient.patch(`/documents/${id}/collection`, { collection_id });
+  },
+
+  updateTags: async (id: string, tags: string[]): Promise<unknown> => {
+    return await apiClient.patch(`/documents/${id}/tags`, { tags });
+  },
+
   retry: async (id: string): Promise<unknown> => {
     return await apiClient.post(`/documents/${id}/retry`);
   },
@@ -58,6 +69,10 @@ export const documentsApi = {
   getDownloadUrl: (id: string): string => {
     const base = apiClient.defaults.baseURL || 'http://localhost:8000';
     return `${base}/documents/${id}/download`;
+  },
+
+  getTags: async (): Promise<string[]> => {
+    return await apiClient.get('/documents/tags') as unknown as string[];
   },
 
   getChunks: async (id: string): Promise<{
@@ -85,10 +100,14 @@ export const chatApi = {
   sendMessage: async (
     query: string,
     chatId?: string,
+    collectionId?: string | null,
+    tags?: string[],
   ): Promise<ChatResponse> => {
     return await apiClient.post('/chat', {
       query,
       chat_id: chatId ?? null,
+      collection_id: collectionId ?? null,
+      tags: tags ?? null,
     }) as unknown as ChatResponse;
   },
 
@@ -114,9 +133,37 @@ export const chatApi = {
 // ─── Search ───────────────────────────────────────────────────────────────────
 
 export const searchApi = {
-  query: async (q: string): Promise<SearchResult[]> => {
-    return (await apiClient.get('/search', {
-      params: { q },
-    })) as unknown as SearchResult[];
+  query: async (q: string, collectionId?: string | null, tags?: string[]): Promise<SearchResult[]> => {
+    const params = new URLSearchParams();
+    params.append('q', q);
+    if (collectionId) params.append('collection_id', collectionId);
+    if (tags && tags.length > 0) {
+      tags.forEach(t => params.append('tags', t));
+    }
+    return (await apiClient.get('/search', { params })) as unknown as SearchResult[];
+  },
+};
+
+// ─── Collections ──────────────────────────────────────────────────────────────
+
+export const collectionsApi = {
+  getAll: async (): Promise<CollectionResponse[]> => {
+    return await apiClient.get('/collections') as unknown as CollectionResponse[];
+  },
+
+  getById: async (id: string): Promise<CollectionResponse> => {
+    return await apiClient.get(`/collections/${id}`) as unknown as CollectionResponse;
+  },
+
+  create: async (data: CollectionCreate): Promise<CollectionResponse> => {
+    return await apiClient.post('/collections', data) as unknown as CollectionResponse;
+  },
+
+  update: async (id: string, data: CollectionUpdate): Promise<CollectionResponse> => {
+    return await apiClient.patch(`/collections/${id}`, data) as unknown as CollectionResponse;
+  },
+
+  delete: async (id: string): Promise<void> => {
+    await apiClient.delete(`/collections/${id}`);
   },
 };

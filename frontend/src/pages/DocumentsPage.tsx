@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { FileText, Search, Upload, Grid2X2, List, Pin, Trash2, Clock, CheckCircle2, Loader2, AlertCircle } from 'lucide-react';
-import { documentsApi } from '@/services/api';
+import type { Document, CollectionResponse } from '@/types';
+import { documentsApi, collectionsApi } from '@/services/api';
 import UploadModal from '@/components/UploadModal';
 import DocumentViewerModal from '@/components/DocumentViewerModal';
-import type { Document } from '@/types';
+import { useSearchParams } from 'react-router-dom';
 
 type ViewMode = 'grid' | 'list';
 type FilterTab = 'all' | 'recent' | 'pinned' | 'processing';
@@ -27,18 +28,99 @@ function DocStatusBadge({ status }: { status: Document['status'] }) {
   );
 }
 
+function CollectionBadgeSelector({ doc, collections, onUpdateCollection }: { doc: Document, collections: CollectionResponse[], onUpdateCollection: (id: string, cid: string | null) => void }) {
+  const collection = collections.find(c => c.id === doc.collection_id);
+  const color = collection?.color || '#94a3b8';
+  return (
+    <select
+      value={doc.collection_id || ''}
+      onChange={(e) => onUpdateCollection(doc.id, e.target.value || null)}
+      onClick={e => e.stopPropagation()}
+      style={{
+        padding: '2px 6px',
+        borderRadius: 6,
+        fontSize: 11,
+        fontWeight: 600,
+        background: collection ? `${color}20` : 'var(--muted)',
+        color: collection ? color : 'var(--foreground-muted)',
+        border: '1px solid transparent',
+        outline: 'none',
+        cursor: 'pointer',
+        maxWidth: '100px',
+        textOverflow: 'ellipsis'
+      }}
+    >
+      <option value="">+ Collection</option>
+      {collections.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+    </select>
+  )
+}
+
+function TagEditor({ doc, onUpdateTags }: { doc: Document, onUpdateTags: (id: string, tags: string[]) => void }) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [inputValue, setInputValue] = useState('');
+
+  const tags = doc.tags || [];
+
+  const handleAdd = () => {
+    if (inputValue.trim() && !tags.includes(inputValue.trim())) {
+      onUpdateTags(doc.id, [...tags, inputValue.trim()]);
+    }
+    setInputValue('');
+    setIsEditing(false);
+  };
+
+  const handleRemove = (tag: string) => {
+    onUpdateTags(doc.id, tags.filter(t => t !== tag));
+  };
+
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }} onClick={e => e.stopPropagation()}>
+      {tags.map(t => (
+        <span key={t} style={{ fontSize: 10, padding: '2px 6px', background: 'var(--accent-4)', color: 'var(--accent-1)', borderRadius: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
+          {t}
+          <button onClick={(e) => { e.stopPropagation(); handleRemove(t); }} style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', color: 'currentColor', opacity: 0.6 }}>&times;</button>
+        </span>
+      ))}
+      {isEditing ? (
+        <input
+          autoFocus
+          value={inputValue}
+          onChange={e => setInputValue(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === 'Enter') handleAdd();
+            if (e.key === 'Escape') setIsEditing(false);
+          }}
+          onBlur={handleAdd}
+          style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, border: '1px solid var(--accent-3)', width: 60, outline: 'none' }}
+        />
+      ) : (
+        <button onClick={(e) => { e.stopPropagation(); setIsEditing(true); }} style={{ fontSize: 10, padding: '2px 6px', background: 'transparent', border: '1px dashed var(--border-strong)', color: 'var(--foreground-muted)', borderRadius: 4, cursor: 'pointer' }}>
+          + Tag
+        </button>
+      )}
+    </div>
+  );
+}
+
 function DocumentCard({
   doc,
   onDelete,
   onTogglePin,
   onSelect,
   onRetry,
+  collections,
+  onUpdateCollection,
+  onUpdateTags,
 }: {
   doc: Document;
   onDelete: (id: string) => void;
   onTogglePin: (id: string, isPinned: boolean) => void;
   onSelect: (id: string) => void;
   onRetry?: (id: string) => void;
+  collections: CollectionResponse[];
+  onUpdateCollection: (id: string, cid: string | null) => void;
+  onUpdateTags: (id: string, tags: string[]) => void;
 }) {
   const name = (doc.original_filename || doc.filename).replace(/\.pdf$/i, '');
   const updatedAt = new Date(doc.upload_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -74,7 +156,7 @@ function DocumentCard({
             letterSpacing: '0.06em',
           }}
         >
-          PDF
+          {doc.file_type ? doc.file_type.toUpperCase() : 'PDF'}
         </div>
         <button
           onClick={(e) => { e.stopPropagation(); onTogglePin(doc.id, !doc.is_pinned); }}
@@ -99,6 +181,10 @@ function DocumentCard({
         </button>
       </div>
 
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <CollectionBadgeSelector doc={doc} collections={collections} onUpdateCollection={onUpdateCollection} />
+      </div>
+
       {/* Title */}
       <div>
         <h3
@@ -121,6 +207,10 @@ function DocumentCard({
             {doc.page_count} pages
           </p>
         )}
+      </div>
+
+      <div>
+        <TagEditor doc={doc} onUpdateTags={onUpdateTags} />
       </div>
 
       {/* Footer */}
@@ -186,11 +276,17 @@ function DocumentRow({
   onDelete,
   onTogglePin,
   onSelect,
+  collections,
+  onUpdateCollection,
+  onUpdateTags,
 }: {
   doc: Document;
   onDelete: (id: string) => void;
   onTogglePin: (id: string, isPinned: boolean) => void;
   onSelect: (id: string) => void;
+  collections: CollectionResponse[];
+  onUpdateCollection: (id: string, cid: string | null) => void;
+  onUpdateTags: (id: string, tags: string[]) => void;
 }) {
   const name = (doc.original_filename || doc.filename).replace(/\.pdf$/i, '');
   const updatedAt = new Date(doc.upload_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -216,6 +312,10 @@ function DocumentRow({
       <span style={{ flex: 1, fontSize: 14, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {name}
       </span>
+      <CollectionBadgeSelector doc={doc} collections={collections} onUpdateCollection={onUpdateCollection} />
+      <div style={{ minWidth: 100 }}>
+        <TagEditor doc={doc} onUpdateTags={onUpdateTags} />
+      </div>
       {doc.page_count && <span style={{ fontSize: 12, color: 'var(--foreground-muted)', flexShrink: 0 }}>{doc.page_count}p</span>}
       <DocStatusBadge status={doc.status} />
       <span style={{ fontSize: 12, color: 'var(--foreground-subtle)', flexShrink: 0 }}>{updatedAt}</span>
@@ -263,6 +363,11 @@ export default function DocumentsPage() {
   const [showUpload, setShowUpload] = useState(false);
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [searchParams, setSearchParams] = useSearchParams();
+  
+  const collectionFilterId = searchParams.get('collection_id');
+  const tagFilters = searchParams.getAll('tag');
+  
   const limit = 24;
   const offset = (page - 1) * limit;
 
@@ -273,6 +378,16 @@ export default function DocumentsPage() {
     queryFn: () => documentsApi.getAll(limit, offset),
     staleTime: 10000,
     placeholderData: (previousData) => previousData,
+  });
+
+  const { data: collections = [] } = useQuery({
+    queryKey: ['collections'],
+    queryFn: collectionsApi.getAll,
+  });
+
+  const { data: availableTags = [] } = useQuery({
+    queryKey: ['tags'],
+    queryFn: documentsApi.getTags,
   });
 
   const deleteMutation = useMutation({
@@ -290,6 +405,16 @@ export default function DocumentsPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['documents'] }),
   });
 
+  const updateCollectionMutation = useMutation({
+    mutationFn: ({ id, collection_id }: { id: string, collection_id: string | null }) => documentsApi.updateCollection(id, collection_id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['documents'] }),
+  });
+
+  const updateTagsMutation = useMutation({
+    mutationFn: ({ id, tags }: { id: string, tags: string[] }) => documentsApi.updateTags(id, tags),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['documents'] }),
+  });
+
   const docs = data?.documents ?? [];
   const total = data?.total ?? 0;
 
@@ -297,6 +422,18 @@ export default function DocumentsPage() {
     const displayName = d.original_filename || d.filename;
     const matchSearch = !searchQ || displayName.toLowerCase().includes(searchQ.toLowerCase());
     if (!matchSearch) return false;
+    
+    // Apply collection filter from URL if present
+    if (collectionFilterId && d.collection_id !== collectionFilterId) return false;
+    
+    // Apply tag filters from URL if present (document must have ALL selected tags)
+    if (tagFilters.length > 0) {
+      if (!d.tags) return false;
+      for (const tag of tagFilters) {
+        if (!d.tags.includes(tag)) return false;
+      }
+    }
+    
     if (filterTab === 'pinned') return d.is_pinned;
     if (filterTab === 'processing') return d.status !== 'ready' && d.status !== 'failed';
     return true;
@@ -341,9 +478,61 @@ export default function DocumentsPage() {
             <Upload size={16} /> Upload
           </button>
         </div>
+        
+        {/* Active Filters */}
+        {(collectionFilterId || tagFilters.length > 0) && (
+          <div style={{ marginBottom: 24, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            {collectionFilterId && (
+              <div style={{ 
+                display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 12px', 
+                background: 'var(--accent-4)', border: '1px solid var(--accent-3)', 
+                borderRadius: 20, fontSize: 13, color: 'var(--accent-1)' 
+              }}>
+                <span>Filtered by Collection: <strong>{collections.find(c => c.id === collectionFilterId)?.name || 'Unknown'}</strong></span>
+                <button 
+                  onClick={() => {
+                    searchParams.delete('collection_id');
+                    setSearchParams(searchParams);
+                  }}
+                  style={{ 
+                    background: 'none', border: 'none', padding: 0, cursor: 'pointer', 
+                    color: 'var(--accent-2)', display: 'flex', alignItems: 'center' 
+                  }}
+                  aria-label="Clear collection filter"
+                >
+                  &times;
+                </button>
+              </div>
+            )}
+            {tagFilters.map(tag => (
+              <div key={tag} style={{ 
+                display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 12px', 
+                background: 'var(--accent-4)', border: '1px solid var(--accent-3)', 
+                borderRadius: 20, fontSize: 13, color: 'var(--accent-1)' 
+              }}>
+                <span>Tag: <strong>{tag}</strong></span>
+                <button 
+                  onClick={() => {
+                    const newTags = tagFilters.filter(t => t !== tag);
+                    searchParams.delete('tag');
+                    newTags.forEach(t => searchParams.append('tag', t));
+                    setSearchParams(searchParams);
+                  }}
+                  style={{ 
+                    background: 'none', border: 'none', padding: 0, cursor: 'pointer', 
+                    color: 'var(--accent-2)', display: 'flex', alignItems: 'center' 
+                  }}
+                  aria-label={`Clear tag ${tag}`}
+                >
+                  &times;
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
 
-        {/* Search bar */}
-        <div style={{ marginBottom: 24 }}>
+        {/* Search bar & Dropdowns */}
+        <div style={{ marginBottom: 24, display: 'flex', gap: 12 }}>
           <div
             style={{
               display: 'flex',
@@ -354,6 +543,7 @@ export default function DocumentsPage() {
               background: 'var(--muted)',
               border: '1px solid transparent',
               transition: 'all 0.2s',
+              flex: 1,
             }}
           >
             <Search size={16} color="var(--foreground-muted)" />
@@ -372,6 +562,33 @@ export default function DocumentsPage() {
               }}
             />
           </div>
+          
+          <select
+            value=""
+            onChange={(e) => {
+              if (e.target.value && !tagFilters.includes(e.target.value)) {
+                searchParams.append('tag', e.target.value);
+                setSearchParams(searchParams);
+              }
+            }}
+            style={{
+              padding: '0 16px',
+              borderRadius: 12,
+              border: '1px solid transparent',
+              background: 'var(--muted)',
+              color: 'var(--foreground)',
+              fontSize: 14,
+              outline: 'none',
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+              minWidth: 140,
+            }}
+          >
+            <option value="">+ Add Tag Filter</option>
+            {availableTags.map(t => (
+              <option key={t} value={t} disabled={tagFilters.includes(t)}>{t}</option>
+            ))}
+          </select>
         </div>
 
         {/* Filter bar & view toggle */}
@@ -467,6 +684,9 @@ export default function DocumentsPage() {
                 onTogglePin={(id, isPinned) => pinMutation.mutate({ id, is_pinned: isPinned })}
                 onSelect={(id) => setSelectedDocId(id)}
                 onRetry={(id) => retryMutation.mutate(id)}
+                collections={collections}
+                onUpdateCollection={(id, cid) => updateCollectionMutation.mutate({ id, collection_id: cid })}
+                onUpdateTags={(id, tags) => updateTagsMutation.mutate({ id, tags })}
               />
             ))}
           </div>
@@ -479,6 +699,9 @@ export default function DocumentsPage() {
                 onDelete={(id) => deleteMutation.mutate(id)}
                 onTogglePin={(id, isPinned) => pinMutation.mutate({ id, is_pinned: isPinned })}
                 onSelect={(id) => setSelectedDocId(id)}
+                collections={collections}
+                onUpdateCollection={(id, cid) => updateCollectionMutation.mutate({ id, collection_id: cid })}
+                onUpdateTags={(id, tags) => updateTagsMutation.mutate({ id, tags })}
               />
             ))}
           </div>

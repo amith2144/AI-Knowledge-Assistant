@@ -14,7 +14,7 @@ from backend.services.orchestration.parser import parse_llm_response
 
 logger = logging.getLogger(__name__)
 
-def process_chat_message(db: Session, chat_id: str, query: str, collection_id: Optional[str] = None) -> Dict[str, Any]:
+def process_chat_message(db: Session, chat_id: str, query: str, collection_id: Optional[str] = None, tags: Optional[list] = None) -> Dict[str, Any]:
     """
     Main orchestration pipeline for processing a user's chat message.
     1. Retrieves conversation history.
@@ -34,7 +34,7 @@ def process_chat_message(db: Session, chat_id: str, query: str, collection_id: O
         add_message(db=db, chat_id=chat_id, role=MessageRole.USER, content=query, commit=True)
         
         # 3. Retrieve relevant chunks
-        chunks = retrieve_relevant_chunks(query=query, collection_id=collection_id, db=db)
+        chunks = retrieve_relevant_chunks(query=query, collection_id=collection_id, tags=tags, db=db)
         
         # 4. Build Prompt
         prompt = build_rag_prompt(query=query, retrieved_chunks=chunks, conversation_history=history)

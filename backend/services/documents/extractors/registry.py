@@ -43,4 +43,11 @@ def extract_document_content(content: bytes, filename: str, file_type: str = "")
     """
     target_type = file_type or filename
     extractor = get_extractor(target_type)
-    return extractor.extract(content=content, filename=filename)
+    extracted_doc = extractor.extract(content=content, filename=filename)
+    
+    # Strip NUL bytes to prevent PostgreSQL DataError
+    for page in extracted_doc.pages:
+        if page.text:
+            page.text = page.text.replace("\x00", "")
+            
+    return extracted_doc

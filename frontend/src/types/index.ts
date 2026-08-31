@@ -10,6 +10,9 @@ export interface Document {
   status: DocumentStatus;
   is_pinned?: boolean;
   file_size_bytes?: number;
+  file_type?: string | null;
+  collection_id?: string | null;
+  tags?: string[];
 }
 
 export type DocumentStatus =
@@ -89,4 +92,26 @@ export interface SearchResult {
 
 // ─── Navigation ───────────────────────────────────────────────────────────────
 
-export type NavPage = 'home' | 'chat' | 'documents' | 'search' | 'pinned';
+export type NavPage = 'home' | 'chat' | 'documents' | 'search' | 'pinned' | 'collections';
+
+// ─── Collections ──────────────────────────────────────────────────────────────
+
+export interface CollectionBase {
+  name: string;
+  description?: string | null;
+  color?: string | null;
+}
+
+export interface CollectionCreate extends CollectionBase {}
+
+export interface CollectionUpdate {
+  name?: string | null;
+  description?: string | null;
+  color?: string | null;
+}
+
+export interface CollectionResponse extends CollectionBase {
+  id: string;
+  created_at: string;
+  document_count: number;
+}

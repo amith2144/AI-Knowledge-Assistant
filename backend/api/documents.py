@@ -16,7 +16,9 @@ from backend.schemas.document import (
 )
 from datetime import datetime, timedelta
 import os
-from backend.services.storage.local import LocalStorageService
+from fastapi.responses import StreamingResponse
+import io
+from backend.services.storage.minio import MinioStorageService
 from backend.services.orchestration.indexing import index_document
 from backend.providers.vectorstore.chroma import delete_embeddings_by_document_id
 
@@ -34,14 +36,15 @@ async def upload_document(
     Uploads a PDF document, saves it to disk, creates a DB record,
     and schedules the indexing pipeline via FastAPI BackgroundTasks.
     """
-    # 1. Save file locally (validates PDF signature and size)
-    file_info = await LocalStorageService.save_file(file)
+    # 1. Save file to MinIO
+    file_info = await MinioStorageService.save_file(file)
         
     # 2. Create database record
     new_doc = Document(
         filename=file_info["filename"],
         original_filename=file_info["original_filename"],
         file_path=file_info["file_path"],
+        file_type=file_info["file_type"],
         status=DocumentStatus.PENDING.value
     )
     db.add(new_doc)
@@ -62,10 +65,11 @@ def get_dashboard_stats(db: Session = Depends(get_db)):
     
     # 2. Total size bytes
     total_size = 0
-    all_docs = db.query(Document).all()
-    for doc in all_docs:
-        if os.path.exists(doc.file_path):
-            total_size += os.path.getsize(doc.file_path)
+    try:
+        from backend.services.storage.minio import MinioStorageService
+        total_size = MinioStorageService.get_total_size()
+    except Exception:
+        pass
             
     # 3. Recently updated
     recent = db.query(Document).order_by(Document.upload_date.desc()).limit(4).all()
@@ -124,6 +128,20 @@ def get_documents(
         "offset": offset
     }
 
+@router.get("/tags")
+def get_all_tags(db: Session = Depends(get_db)):
+    """
+    Retrieves a distinct list of all tags currently in use across all documents.
+    """
+    from sqlalchemy import text
+    try:
+        # Works on PostgreSQL JSON
+        result = db.execute(text("SELECT DISTINCT json_array_elements_text(tags) FROM documents WHERE tags IS NOT NULL")).fetchall()
+        return sorted([row[0] for row in result if row[0]])
+    except Exception as e:
+        logger.error(f"Error fetching tags: {e}")
+        return []
+
 @router.delete("/{document_id}", status_code=204)
 def delete_document(
     document_id: str = Path(...),
@@ -139,13 +157,15 @@ def delete_document(
         
     # 1. Delete the physical file (silently handles "file not found")
     try:
-        LocalStorageService.delete_file(doc.file_path)
-    except HTTPException as e:
-        # Re-raise HTTP exceptions from local storage service (e.g., path traversal, OSError)
-        raise
+        if doc.file_path.startswith("documents/"):
+            MinioStorageService.delete_file(doc.file_path)
+        else:
+            # Legacy local file
+            if os.path.exists(doc.file_path):
+                os.remove(doc.file_path)
     except Exception as e:
         logger.error(f"Unexpected error deleting file {doc.file_path}: {e}")
-        raise HTTPException(status_code=500, detail="Failed to delete local file.")
+        # We don't raise here to ensure DB record and ChromaDB are still cleaned up
 
     # 2. Delete vectors from ChromaDB
     try:
@@ -184,20 +204,33 @@ def download_document(
     db: Session = Depends(get_db)
 ):
     """
-    Downloads the original PDF file of a document.
+    Downloads the original file of a document.
     """
     doc = db.query(Document).filter(Document.id == document_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
         
-    if not os.path.exists(doc.file_path):
-        raise HTTPException(status_code=404, detail="Physical file not found on server")
-        
-    return FileResponse(
-        path=doc.file_path,
-        filename=doc.original_filename,
-        media_type="application/pdf"
-    )
+    if doc.file_path.startswith("documents/"):
+        # Fetch from MinIO
+        try:
+            content = MinioStorageService.get_file_bytes(doc.file_path)
+            return StreamingResponse(
+                io.BytesIO(content), 
+                media_type="application/octet-stream",
+                headers={"Content-Disposition": f'attachment; filename="{doc.original_filename}"'}
+            )
+        except Exception as e:
+            raise HTTPException(status_code=404, detail="File not found in storage")
+    else:
+        # Legacy local file
+        if not os.path.exists(doc.file_path):
+            raise HTTPException(status_code=404, detail="Physical file not found on server")
+            
+        return FileResponse(
+            path=doc.file_path,
+            filename=doc.original_filename,
+            media_type="application/octet-stream"
+        )
 
 @router.get("/{document_id}/chunks")
 def get_document_chunks(

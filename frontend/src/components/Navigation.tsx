@@ -6,13 +6,15 @@ import {
   Bookmark,
   Settings,
   Sparkles,
+  Library,
 } from 'lucide-react';
 
 const NAV_ITEMS = [
-  { label: 'Home',       path: '/',           icon: Home },
-  { label: 'Documents',  path: '/documents',  icon: FileText },
-  { label: 'Search',     path: '/search',     icon: Search },
-  { label: 'Pinned',     path: '/pinned',     icon: Bookmark },
+  { label: 'Home',       path: '/',             icon: Home },
+  { label: 'Collections',path: '/collections',  icon: Library },
+  { label: 'Documents',  path: '/documents',    icon: FileText },
+  { label: 'Search',     path: '/search',       icon: Search },
+  { label: 'Pinned',     path: '/pinned',       icon: Bookmark },
 ] as const;
 
 export default function Navigation() {

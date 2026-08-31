@@ -1,7 +1,8 @@
 import { useRef, useState, useCallback } from 'react';
 import { X, Upload, File, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
-import type { UploadFileState } from '@/types';
-import { documentsApi } from '@/services/api';
+import type { UploadFileState, Document } from '@/types';
+import { documentsApi, collectionsApi } from '@/services/api';
+import { useQuery } from '@tanstack/react-query';
 
 interface UploadModalProps {
   onClose: () => void;
@@ -44,7 +45,13 @@ function StatusIcon({ status }: { status: UploadFileState['status'] }) {
 export default function UploadModal({ onClose, onComplete }: UploadModalProps) {
   const [files, setFiles] = useState<UploadFileState[]>([]);
   const [dragging, setDragging] = useState(false);
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string>('');
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const { data: collections = [] } = useQuery({
+    queryKey: ['collections'],
+    queryFn: collectionsApi.getAll,
+  });
 
   const addFiles = useCallback((incoming: FileList | null) => {
     if (!incoming) return;
@@ -52,7 +59,11 @@ export default function UploadModal({ onClose, onComplete }: UploadModalProps) {
     const newFiles: UploadFileState[] = [];
     
     Array.from(incoming).forEach((f) => {
-      if (f.type !== 'application/pdf') return;
+      const ext = f.name.split('.').pop()?.toLowerCase();
+      const validExts = ['pdf', 'docx', 'txt', 'md', 'csv'];
+      if (!validExts.includes(ext || '')) {
+        return; // skip invalid files
+      }
       if (f.size > maxSize) {
         newFiles.push({
           id: genId(),
@@ -73,23 +84,31 @@ export default function UploadModal({ onClose, onComplete }: UploadModalProps) {
 
     if (!newFiles.length) return;
     setFiles((prev) => [...prev, ...newFiles]);
-    newFiles.filter(f => f.status === 'pending').forEach((fs) => uploadFile(fs));
+    newFiles.filter(f => f.status === 'pending').forEach((fs) => uploadFile(fs, selectedCollectionId));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [selectedCollectionId]);
 
-  const uploadFile = async (fs: UploadFileState) => {
+  const uploadFile = async (fs: UploadFileState, collectionId: string) => {
     setFiles((prev) =>
       prev.map((f) => (f.id === fs.id ? { ...f, status: 'uploading', progress: 0 } : f)),
     );
 
     try {
-      await documentsApi.upload(fs.file, (pct) => {
+      const doc = await documentsApi.upload(fs.file, (pct) => {
         setFiles((prev) =>
           prev.map((f) =>
             f.id === fs.id ? { ...f, progress: pct, status: pct < 100 ? 'uploading' : 'processing' } : f,
           ),
         );
-      });
+      }) as Document;
+
+      if (collectionId) {
+        try {
+          await documentsApi.updateCollection(doc.id, collectionId);
+        } catch (e) {
+          console.error("Failed to assign collection", e);
+        }
+      }
 
       // Backend processes in background — simulate indexing state briefly
       setFiles((prev) =>
@@ -177,7 +196,7 @@ export default function UploadModal({ onClose, onComplete }: UploadModalProps) {
               Add to knowledge base
             </h2>
             <p style={{ fontSize: 13, color: 'var(--foreground-muted)', margin: '2px 0 0' }}>
-              PDF files up to 50MB each
+              Files up to 50MB each
             </p>
           </div>
           <button
@@ -202,6 +221,33 @@ export default function UploadModal({ onClose, onComplete }: UploadModalProps) {
 
         {/* Drop zone */}
         <div style={{ padding: '20px 24px' }}>
+          {/* Collection Selector */}
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--foreground)', marginBottom: 6 }}>
+              Assign to Collection (optional)
+            </label>
+            <select
+              value={selectedCollectionId}
+              onChange={(e) => setSelectedCollectionId(e.target.value)}
+              style={{
+                width: '100%',
+                padding: '10px 12px',
+                borderRadius: 8,
+                border: '1px solid var(--border)',
+                background: 'var(--muted)',
+                fontSize: 14,
+                outline: 'none',
+                fontFamily: 'inherit',
+                color: 'var(--foreground)',
+              }}
+            >
+              <option value="">No Collection</option>
+              {collections.map(c => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          </div>
+
           <div
             onDrop={handleDrop}
             onDragOver={handleDragOver}
@@ -223,7 +269,7 @@ export default function UploadModal({ onClose, onComplete }: UploadModalProps) {
               style={{ margin: '0 auto 12px' }}
             />
             <p style={{ fontSize: 14, fontWeight: 500, margin: '0 0 4px' }}>
-              {dragging ? 'Drop files here' : 'Drag & drop PDFs here'}
+              {dragging ? 'Drop files here' : 'Drag & drop files here'}
             </p>
             <p style={{ fontSize: 13, color: 'var(--foreground-muted)', margin: 0 }}>
               or <span style={{ color: 'var(--accent-2)', fontWeight: 500 }}>browse files</span>
@@ -232,7 +278,7 @@ export default function UploadModal({ onClose, onComplete }: UploadModalProps) {
               data-testid="file-upload-input"
               ref={inputRef}
               type="file"
-              accept=".pdf,application/pdf"
+              accept=".pdf,.docx,.txt,.md,.csv,application/pdf"
               multiple
               style={{ display: 'none' }}
               onChange={(e) => addFiles(e.target.files)}

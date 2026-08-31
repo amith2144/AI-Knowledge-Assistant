@@ -14,6 +14,7 @@ class DocumentResponse(DocumentBase):
     is_pinned: bool = False
     collection_id: Optional[str] = None
     tags: Optional[List[str]] = None
+    file_type: Optional[str] = None
     
     class Config:
         from_attributes = True

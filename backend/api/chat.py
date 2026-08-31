@@ -29,13 +29,32 @@ def handle_chat_message(
         chat_id = chat.id
         
     try:
-        pipeline_result = process_chat_message(db=db, chat_id=chat_id, query=request.query, collection_id=request.collection_id)
+        pipeline_result = process_chat_message(
+            db=db, 
+            chat_id=chat_id, 
+            query=request.query, 
+            collection_id=request.collection_id,
+            tags=request.tags
+        )
     except Exception as e:
         logger.error(f"Chat pipeline failed: {e}")
         raise HTTPException(status_code=500, detail="Failed to generate chat response")
         
+    # Normalize citations in the immediate response as well
+    import re
+    content_text = pipeline_result["answer"]
+    if pipeline_result["citations"]:
+        used_indexes = sorted({int(idx) for idx in set(re.findall(r"\[(\d+)\]", content_text))})
+        mapping = {old: new for new, old in enumerate(used_indexes, start=1)}
+        
+        def replacer(match):
+            old_val = int(match.group(1))
+            return f"[{mapping.get(old_val, old_val)}]"
+            
+        content_text = re.sub(r"\[(\d+)\]", replacer, content_text)
+        
     return {
-        "answer": pipeline_result["answer"],
+        "answer": content_text,
         "citations": pipeline_result["citations"],
         "message_id": pipeline_result["message_id"],
         "chat_id": chat_id
@@ -91,10 +110,24 @@ def get_single_chat(chat_id: str, db: Session = Depends(get_db)):
                 "chunk_text": chunk.content if chunk else ""
             })
             
+        # Dynamically normalize citations in the text to match the 1..N sequence
+        import re
+        content_text = msg.content
+        if formatted_citations:
+            # Find all unique bracketed numbers
+            used_indexes = sorted({int(idx) for idx in set(re.findall(r"\[(\d+)\]", content_text))})
+            mapping = {old: new for new, old in enumerate(used_indexes, start=1)}
+            
+            def replacer(match):
+                old_val = int(match.group(1))
+                return f"[{mapping.get(old_val, old_val)}]"
+                
+            content_text = re.sub(r"\[(\d+)\]", replacer, content_text)
+            
         formatted_messages.append({
             "id": msg.id,
             "role": msg.role.lower(),
-            "content": msg.content,
+            "content": content_text,
             "created_at": msg.timestamp,
             "citations": formatted_citations
         })

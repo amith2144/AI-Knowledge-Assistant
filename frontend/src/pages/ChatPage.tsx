@@ -7,6 +7,7 @@ import ChatComposer from '@/components/ChatComposer';
 import DocumentPanel from '@/components/DocumentPanel';
 import ResizablePanel from '@/components/ResizablePanel';
 import UploadModal from '@/components/UploadModal';
+import DocumentViewerModal from '@/components/DocumentViewerModal';
 import { chatApi } from '@/services/api';
 import type { Message, Citation, ChatSession } from '@/types';
 
@@ -523,7 +524,7 @@ export default function ChatPage() {
 
   // Chat message mutation
   const sendMutation = useMutation({
-    mutationFn: ({ query, chatId }: { query: string; chatId?: string }) => {
+    mutationFn: ({ query, chatId, collectionId, tags }: { query: string; chatId?: string; collectionId?: string; tags?: string[] }) => {
       setAIStatus('searching');
       statusTimer1Ref.current = setTimeout(() => {
         setAIStatus('preparing');
@@ -538,7 +539,7 @@ export default function ChatPage() {
       };
       setMessages((prev) => [...prev, userMsg]);
 
-      return chatApi.sendMessage(query, chatId);
+      return chatApi.sendMessage(query, chatId, collectionId, tags);
     },
     onSuccess: (data) => {
       clearStatusTimers();
@@ -563,8 +564,8 @@ export default function ChatPage() {
   });
 
   const handleSend = useCallback(
-    (text: string) => {
-      sendMutation.mutate({ query: text, chatId: activeChatId });
+    (text: string, collectionId?: string, tags?: string[]) => {
+      sendMutation.mutate({ query: text, chatId: activeChatId, collectionId, tags });
     },
     [activeChatId, sendMutation],
   );
@@ -582,11 +583,8 @@ export default function ChatPage() {
     if (existingIdx !== -1) {
       setActiveDocIdx(existingIdx);
     } else {
-      setOpenDocuments((prev) => {
-        const next = [...prev, { citation }];
-        setActiveDocIdx(next.length - 1);
-        return next;
-      });
+      setOpenDocuments([...openDocuments, { citation }]);
+      setActiveDocIdx(openDocuments.length);
     }
     setShowDocPanel(true);
   };
@@ -762,6 +760,16 @@ export default function ChatPage() {
 
       {showUploadModal && (
         <UploadModal onClose={() => setShowUploadModal(false)} />
+      )}
+
+      {/* Mobile Document Viewer Modal */}
+      {showDocPanel && isMobile && openDocuments[activeDocIdx] && (
+        <DocumentViewerModal
+          documentId={openDocuments[activeDocIdx].citation.document_id}
+          targetChunkId={openDocuments[activeDocIdx].citation.chunk_id}
+          targetPageNumber={openDocuments[activeDocIdx].citation.page_number}
+          onClose={() => setShowDocPanel(false)}
+        />
       )}
     </div>
   );
